@@ -1,0 +1,7 @@
+:root{color-scheme:dark;font:15px/1.9 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;color:#c4ccd6;background:#14171c}body{margin:0}main{max-width:780px;margin:70px auto;padding:0 28px 60px}a{font-size:12px;letter-spacing:2px;color:#edb581;text-decoration:none}h1{font-size:34px;font-weight:550;letter-spacing:-1px;margin:30px 0 0;color:#efe9e2}.date{color:#82909f;font-size:12px;margin:5px 0 40px}h2{font-size:18px;font-weight:550;color:#e4c4a3;margin:32px 0 8px}p{margin:8px 0 16px}
+
+.language-row{display:flex;justify-content:flex-end;align-items:center;gap:10px;font-size:12px;color:#a7b4c4}.language-row select{font:12px inherit;border:1px solid #414b58;background:#1b222b;color:#e7c29b;border-radius:6px;padding:6px}select:focus-visible{outline:2px solid #efc394;outline-offset:3px}
+
+:root{background:#f8f7f3;color:#22332e;color-scheme:light}body{background:#f8f7f3;color:#22332e}main{background:#fefdfb;border-color:#dce1db}a,h1,h2{color:#31644c}p,li{color:#526b5b}select{background:#fff;color:#22332e;border-color:#cdd3cc}
+
+.language-row{color:#60716d}.language-row select{background:#fff;color:#22332e;border-color:#cdd3cc}select:focus-visible{outline-color:#31644c}

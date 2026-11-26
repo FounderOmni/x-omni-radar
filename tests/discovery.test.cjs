@@ -1,0 +1,100 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const F=require('../extension/discovery.js'),C=require('../extension/core.js');const NOW=Date.now(),H=C.HOUR;
+const post=(id='1',patch={})=>({id,author:{handle:'builder',name:'Builder'},text:'Building a useful SaaS tool for founders.',createdAt:NOW-H,kind:'post',language:'en',media:{image:false,video:false,link:false},metrics:{views:2000,replies:8,likes:30},...patch});
+test('discovery defaults hide optional AI signals and sanitize all new filter and opportunity fields',()=>{
+ assert.equal(C.DEFAULTS.showSignals,false);const s=C.sanitizeSettings({maxAgeHours:2,includeKeywords:'x'.repeat(300),contentType:'video',contentLanguage:'zh',opportunityHours:100,opportunityReplies:-1,opportunityRate:Infinity});assert.equal(s.includeKeywords.length,256);assert.equal(s.maxAgeHours,2);assert.equal(s.opportunityHours,24);assert.equal(s.opportunityReplies,0);assert.equal(s.opportunityRate,100);assert.equal(s.contentType,'video');
+});
+test('keyword alternatives, exclusions, language and media filters preserve unknown metadata',()=>{
+ const p=post();assert.ok(F.matches(p,{includeKeywords:'AI, SaaS'}));assert.ok(!F.matches({...p,text:'We said hello.'},{includeKeywords:'AI'}));assert.ok(!F.matches(p,{excludeKeywords:'founders'}));assert.ok(F.matches({...p,text:'分享创业经验'},{includeKeywords:'创业'}));assert.ok(!F.matches({...p,language:null},{contentLanguage:'other'}));assert.ok(!F.matches({...p,media:{}},{contentType:'text'}));assert.ok(F.matches(p,{contentType:'text',contentLanguage:'en'}));assert.ok(F.matches({...p,media:{video:true}},{contentType:'video'}));assert.ok(!F.matches(p,{contentType:'link'}));
+});
+test('opportunities require known views and replies, exclude replies/reposts and show their rate basis',()=>{
+ const s=C.DEFAULTS,a=F.opportunity(post(),s,NOW);assert.equal(a.rate,2000);assert.equal(a.replies,8);assert.equal(a.basis,'average');for(const p of [post('1',{metrics:{views:2000,replies:null}}),post('1',{metrics:{views:null,replies:0}}),post('1',{kind:'reply'}),post('1',{kind:'repost'}),post('1',{createdAt:NOW+H}),post('1',{createdAt:NOW-3*H})])assert.equal(F.opportunity(p,s,NOW),null);
+ assert.equal(F.opportunity(post(),{...s,opportunityMetric:'observed'},NOW),null);
+});
+test('growth has pending, ready and stale states and never substitutes lifetime average',()=>{
+ assert.equal(F.growth(post(),NOW).rate,null);assert.equal(F.growth(post('1',{samples:[{at:NOW-30000,views:10},{at:NOW,views:11}]}),NOW).status,'pending');
+ const g=F.growth(post('1',{samples:[{at:NOW-120000,views:100},{at:NOW-60000,views:110},{at:NOW,views:150}]}),NOW);assert.equal(g.rate,1500);assert.equal(g.delta,50);assert.equal(g.minutes,2);assert.equal(g.direction,'accelerating');assert.equal(F.growth(post('1',{samples:[{at:NOW-600000,views:100},{at:NOW-360000,views:150}]}),NOW).status,'stale');
+});
+test('counter decreases, future samples and duplicate timestamps cannot create a growth spike',()=>{
+ const g=F.growth(post('1',{samples:[{at:NOW-120000,views:500},{at:NOW-60000,views:10},{at:NOW,views:20},{at:NOW+10000,views:999999}]}),NOW);assert.equal(g.delta,10);assert.equal(g.rate,600);assert.equal(g.direction,'pending');assert.equal(F.samples([{at:NOW,views:1},{at:NOW,views:2}],NOW).length,1);
+});
+test('full localized counts are eligible for DOM observations; abbreviations and decimals are not',()=>{
+ for(const [raw,n]of [['1,234 views',1234],['1.234 views',1234],['1 234 views',1234],['0 views',0],['12000',12000]])assert.equal(F.exactCount(raw),n,raw);
+ for(const raw of ['1.2K views','2M','3 万','1.2','views','1,23 views'])assert.equal(F.exactCount(raw),null,raw);
+});
+test('unchanged exact DOM text is not a second measurement, changed full counts can measure growth',()=>{
+ const s=new C.RadarStore();s.upsert(post('1',{source:'dom',viewsExact:true,metrics:{views:100,replies:1}}),NOW-120000);s.upsert(post('1',{source:'dom',viewsExact:true,metrics:{views:100,replies:1}}),NOW-60000);assert.equal(s.get('1').samples.length,1);s.upsert(post('1',{source:'dom',viewsExact:true,metrics:{views:150,replies:1}}),NOW);assert.equal(s.get('1').samples.length,2);assert.equal(F.growth(s.get('1'),NOW).rate,1500);
+});
+test('rounded DOM reads never overwrite exact network counts or add exact sample points',()=>{
+ const s=new C.RadarStore();s.upsert(post('1',{source:'network',metrics:{views:12345},media:{image:true,video:false,link:true}}),NOW-120000);s.upsert(post('1',{source:'dom',metrics:{views:12000},media:{image:false,video:false,link:false}}),NOW);assert.equal(s.get('1').metrics.views,12345);assert.equal(s.get('1').samples.length,1);assert.equal(s.get('1').media.image,true);
+});
+test('explicit saved posts are deduplicated, bounded, and retain notes without arbitrary payload properties',()=>{
+ const s=F.workspace();F.saveItem(s,post(),NOW);s.saved[0].note='Useful onboarding idea';s.saved[0].tags=['SaaS'];F.saveItem(s,post(),NOW+1);assert.equal(s.saved.length,1);assert.equal(s.saved[0].note,'Useful onboarding idea');assert.equal(F.safePost(post('x')),null);assert.equal(F.safePost(post('1',{text:'x'.repeat(5000)})).text.length,4000);assert.ok(F.safePost(post('1',{text:'x'.repeat(5000)})).truncated);const out=F.workspace({trash:[{post:post(),evil:'do not keep'}]});assert.equal(out.trash[0].evil,undefined);
+});
+test('watch rules require an account or keyword, and missing velocity never passes a positive threshold',()=>{
+ assert.equal(F.rule({id:'r',type:'account',value:'evil/name'}),null);assert.equal(F.rule({id:'r',type:'keyword',value:' , '}),null);assert.equal(F.rule({id:'r',type:'account',value:'@builder'}).value,'builder');
+ const s=F.workspace({rules:[{id:'r',type:'keyword',value:'SaaS',minRate:100,metric:'observed'}]});assert.equal(F.batchAlerts(s,[post()],NOW).length,0);
+});
+test('modern saved, edited, removed and alert timestamps survive storage normalization and CSV export',()=>{
+ const at=Date.parse('2026-11-09T19:30:00.000Z'),p=post(),s=F.workspace({saved:[{post:p,savedAt:at,updatedAt:at+1000}],trash:[{post:post('2'),savedAt:at,updatedAt:at+1000,deletedAt:at+2000}],alerts:[{post:p,at,ruleNames:['test']} ]});
+ assert.equal(s.saved[0].savedAt,at);assert.equal(s.saved[0].updatedAt,at+1000);assert.equal(s.trash[0].deletedAt,at+2000);assert.equal(s.alerts[0].at,at);assert.match(F.exported(s.saved,'csv'),/2026-11-09T19:30:00.000Z/);assert.equal(F.workspace({saved:[{post:p,savedAt:Infinity}]}).saved[0].savedAt,0);
+});
+test('watch matches are deduplicated across repeats, combine rules per post and ignore stale/future posts',()=>{
+ const s=F.workspace({rules:[{id:'one',name:'SaaS',type:'keyword',value:'SaaS',minRate:100},{id:'two',name:'Builder',type:'account',value:'builder',minRate:100}]});const added=F.batchAlerts(s,[post(),post()],NOW);assert.equal(added.length,1);assert.deepEqual(added[0].ruleNames,['SaaS','Builder']);assert.equal(F.batchAlerts(s,[post()],NOW+1).length,0);assert.equal(F.batchAlerts(s,[post('2',{createdAt:NOW+H}),post('3',{createdAt:NOW-30*H})],NOW).length,0);
+});
+test('exports filter exactly the supplied items and neutralize spreadsheet formulas',()=>{
+ const s=F.workspace();F.saveItem(s,post('1',{text:'=HYPERLINK("https://bad.example")'}),NOW);s.saved[0].note=' +SUM(1,2)';const csv=F.exported(s.saved,'csv');assert.ok(csv.includes("'=HYPERLINK"));assert.ok(csv.includes("' +SUM"));const j=JSON.parse(F.exported(s.saved));assert.equal(j.items.length,1);assert.ok(F.exported(s.saved,'md').includes('https://x.com/builder/status/1'));
+});
+function worker(){
+ const local={},session={},events={},notifications=[],createdTabs=[];const event=n=>({addListener:fn=>(events[n]??=[]).push(fn)});let allowed=false;
+ const area=(obj,name)=>({get:async k=>({[k]:structuredClone(obj[k])}),set:async patch=>{const changes={};for(const[k,v]of Object.entries(patch)){changes[k]={oldValue:structuredClone(obj[k]),newValue:structuredClone(v)};obj[k]=structuredClone(v);}if(name==='local')for(const fn of events.storage||[])fn(changes,'local');},remove:async k=>{delete obj[k];}});
+ const chrome={runtime:{id:'test-ext',getManifest:()=>({version:require('../extension/manifest.json').version}),getURL:p=>'chrome-extension://test-ext/'+p,onMessage:event('message'),onStartup:event('startup')},storage:{local:area(local,'local'),session:area(session,'session'),onChanged:event('storage')},permissions:{contains:async()=>allowed,onAdded:event('permission')},notifications:{create:async(id,opts)=>notifications.push({id,...opts}),onClicked:event('notification')},alarms:{create:async()=>{},clear:async()=>true,onAlarm:event('alarm')},tabs:{create:async o=>{createdTabs.push(o);return {id:10,...o};},update:async()=>{},remove:async()=>{},sendMessage:async()=>{},onRemoved:event('removed'),onUpdated:event('updated')}};
+ let ctx;ctx=vm.createContext({chrome,console,URL,crypto:require('node:crypto').webcrypto,setTimeout,clearTimeout,importScripts:(...names)=>names.forEach(n=>vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension',n),'utf8'),ctx))});vm.runInContext(fs.readFileSync(path.join(__dirname,'../extension/background.js'),'utf8'),ctx);
+ const owner={id:'test-ext',frameId:0,tab:{id:1},url:'https://x.com/home',documentId:'owner'};const send=(m,sender=owner)=>new Promise(resolve=>events.message[0](m,sender,resolve));return {send,owner,local,session,notifications,createdTabs,events,allow:()=>allowed=true};
+}
+test('worker serializes concurrent saves and restores removed items without losing their notes',async()=>{
+ const w=worker();await Promise.all([w.send({type:'workspace:save',post:post('1')}),w.send({type:'workspace:save',post:post('2')})]);let s=(await w.send({type:'workspace:get'})).state;assert.equal(s.saved.length,2);await w.send({type:'workspace:update',id:'1',note:'keep me',tags:'SaaS, UI'});await w.send({type:'workspace:remove',id:'1'});s=(await w.send({type:'workspace:get'})).state;assert.equal(s.saved.length,1);assert.equal(s.trash[0].note,'keep me');await w.send({type:'workspace:restore',id:'1'});assert.equal((await w.send({type:'workspace:get'})).state.saved.find(x=>x.post.id==='1').note,'keep me');
+});
+test('worker rejects foreign/private senders and does not save passive post text',async()=>{
+ const w=worker();assert.equal(await w.send({type:'workspace:save',post:post()},{...w.owner,id:'other'}),null);assert.equal(await w.send({type:'workspace:get'},{...w.owner,url:'https://x.com/messages'}),null);await w.send({type:'workspace:observe',posts:[post('1',{samples:[{at:Date.now(),views:2000}]})]});assert.doesNotMatch(JSON.stringify(w.local),/useful SaaS/);assert.doesNotMatch(JSON.stringify(w.session),/useful SaaS|Builder/);assert.ok(w.session.radarMetricHistory['1']);
+});
+test('watch inbox works with no notification permission and survives a fresh get',async()=>{
+ const w=worker();await w.send({type:'workspace:rule',rule:{id:'r',name:'SaaS watch',type:'keyword',value:'SaaS',minRate:100}});await w.send({type:'workspace:observe',posts:[post()]});assert.equal(w.notifications.length,0);assert.equal((await w.send({type:'workspace:get'})).state.alerts.length,1);await w.send({type:'workspace:observe',posts:[post()]});assert.equal((await w.send({type:'workspace:get'})).state.alerts.length,1);await w.send({type:'workspace:read-alerts'});assert.equal((await w.send({type:'workspace:get'})).state.alerts[0].read,true);
+});
+test('permission-gated desktop delivery is rate-limited and notification clicks open only a saved X target',async()=>{
+ const w=worker();w.local.settings={enabled:true,desktopAlerts:true};w.allow();await w.send({type:'workspace:rule',rule:{id:'r',type:'keyword',value:'SaaS',minRate:100}});await w.send({type:'workspace:observe',posts:[post('1')]});await w.send({type:'workspace:observe',posts:[post('2')]});assert.equal(w.notifications.length,1);assert.equal(w.local.radarWorkspace.alerts.length,2);for(const fn of w.events.notification||[])await fn('radar-post-1');await new Promise(r=>setTimeout(r,0));assert.equal(w.createdTabs[0].url,'https://x.com/builder/status/1');for(const fn of w.events.notification||[])await fn('https://bad.example');assert.equal(w.createdTabs.length,1);
+});
+test('disabling observation leaves explicit saved data intact and clearing metrics removes only requested IDs',async()=>{
+ const w=worker();await w.send({type:'workspace:save',post:post()});await w.send({type:'workspace:observe',posts:[post('1',{samples:[{at:Date.now(),views:2000}]}),post('2',{samples:[{at:Date.now(),views:1}]})]});await w.send({type:'workspace:clear-metrics',ids:['1']});assert.equal(w.session.radarMetricHistory['1'],undefined);assert.ok(w.session.radarMetricHistory['2']);w.local.settings={enabled:false};await w.send({type:'workspace:observe',posts:[post('3')]});assert.equal(w.local.radarWorkspace.saved.length,1);assert.equal(w.local.radarWorkspace.alerts.length,0);
+});
+test('keyword delimiters include Chinese and English semicolons while spaces preserve a phrase',()=>{
+ assert.deepEqual(F.terms('AI; SaaS；indie hacking,创业\nAI'),['ai','saas','indie hacking','创业']);assert.ok(F.query('Tools for indie hacking teams','indie hacking'));assert.ok(!F.query('indie teams with hacking concerns','indie hacking'));assert.equal(F.keywordParts(Array.from({length:12},(_,i)=>'term'+i).join(';')).length,10);assert.equal(C.sanitizeSettings({showSignals:true,quickMode:true,hideHighRisk:true,quickFilter:'ai-like'}).showSignals,false);
+});
+test('JSON backups restore notes and timestamps, preserve existing edits, and deduplicate incoming IDs',()=>{
+ const s=F.workspace();F.saveItem(s,post(),NOW);s.saved[0].note='keep local';const incoming={...s.saved[0],note:'incoming override',tags:['imported']};const result=F.mergeBackup(s,{product:'X-Omni Radar',version:1,items:[incoming,{...incoming,post:post('2')},{...incoming,post:post('2')}]});assert.deepEqual(result,{added:1,duplicates:2});assert.equal(s.saved[0].note,'keep local');assert.equal(s.saved[1].note,'incoming override');assert.equal(s.saved[1].savedAt,NOW);
+});
+test('invalid backups and over-capacity imports are rejected atomically',()=>{
+ const s=F.workspace();F.saveItem(s,post(),NOW);const before=JSON.stringify(s);for(const backup of [{product:'wrong',version:1,items:[]},{product:'X-Omni Radar',version:1,items:[{post:post(),note:3,tags:[],savedAt:NOW}]},{product:'X-Omni Radar',version:1,items:new Array(301).fill({})}])assert.throws(()=>F.mergeBackup(s,backup),/invalid-backup/);assert.equal(JSON.stringify(s),before);const items=Array.from({length:300},(_,i)=>({...s.saved[0],post:post(String(10+i))}));assert.throws(()=>F.mergeBackup(s,{product:'X-Omni Radar',version:1,items}),/saved-limit/);assert.equal(JSON.stringify(s),before);
+});
+test('the real worker imports whitelist fields without overwriting notes and does not handle removed account collection',async()=>{
+ const w=worker();await w.send({type:'workspace:save',post:post()});await w.send({type:'workspace:update',id:'1',note:'existing',tags:['local']});const s=(await w.send({type:'workspace:get'})).state,backup={product:'X-Omni Radar',version:1,items:[{...s.saved[0],note:'override',evil:'discard'},{...s.saved[0],post:post('2'),note:'new'}]};const r=await w.send({type:'workspace:import',backup});assert.equal(r.importResult.added,1);assert.equal(r.state.saved[0].note,'existing');assert.equal(r.state.saved[0].evil,undefined);assert.equal(w.events.message[0]({type:'history:start'},w.owner,()=>{}),false);assert.equal(w.createdTabs.length,0);
+});
+test('active manifest loads only four-mode discovery code with storage as its sole required permission',()=>{
+ const m=JSON.parse(fs.readFileSync(path.join(__dirname,'../extension/manifest.json'),'utf8'));assert.deepEqual(m.permissions,['storage']);assert.deepEqual(m.optional_permissions,['notifications']);assert.ok(m.content_scripts.every(s=>s.js.every(f=>!['history.js','collector.js','quick.js'].includes(f))));assert.equal(C.behaviorSignals,undefined);assert.equal(C.RadarStore.prototype.behavior,undefined);assert.equal(F.rule({id:'r',type:'keyword',value:'SaaS'}).minRate,0);
+});
+test('preset snapshots round-trip all filter keys without language, theme, notifications or arbitrary fields',()=>{
+ const s={...C.DEFAULTS,scope:'viewport',sort:'observed',maxAgeHours:6,includeKeywords:'SaaS, indie hacking',excludeKeywords:'jobs',contentLanguage:'de',contentType:'image',opportunityHours:6,opportunityReplies:8,opportunityRate:200,opportunityMetric:'observed',language:'ja',theme:'dark',desktopAlerts:true,evil:'x'},snapshot=F.filterSnapshot(s);assert.deepEqual(Object.keys(snapshot),F.FILTER_KEYS);assert.equal(snapshot.language,undefined);assert.equal(snapshot.theme,undefined);assert.equal(snapshot.includeKeywords,'SaaS; indie hacking');assert.equal(F.filterSignature(snapshot),F.filterSignature({...s,includeKeywords:'indie hacking; SAAS'}));assert.notEqual(F.filterSignature(snapshot),F.filterSignature({...s,contentType:'video'}));assert.equal(F.matches(post('1',{language:'de'}),{contentLanguage:'de'}),true);
+});
+test('presets validate names, bound storage, reject collisions and preserve older saved data',()=>{
+ const s=F.workspace();F.saveItem(s,post(),NOW);F.savePreset(s,{id:'p',name:'  Founders ',filters:{includeKeywords:'SaaS',theme:'dark'},view:'opportunities'});assert.equal(s.presets[0].name,'Founders');assert.equal(s.presets[0].view,'opportunities');assert.equal(s.presets[0].filters.theme,undefined);assert.throws(()=>F.savePreset(s,{id:'q',name:'FOUNDERS',filters:{}}),/preset-name/);assert.throws(()=>F.savePreset(s,{id:'q',name:' ',filters:{}}),/invalid-preset/);for(let i=1;i<20;i++)F.savePreset(s,{id:'p'+i,name:'Name '+i,filters:{}});assert.throws(()=>F.savePreset(s,{id:'extra',name:'Extra',filters:{}}),/preset-limit/);F.savePreset(s,{id:'p',name:'Renamed',filters:{}});assert.equal(s.presets.length,20);assert.equal(F.workspace(s).saved[0].post.id,'1');assert.equal(F.workspace().presets.length,0);
+});
+test('worker serializes named presets, renames, deletion and recovery without mutating filters or saved ideas',async()=>{
+ const w=worker();await w.send({type:'workspace:save',post:post()});await Promise.all([w.send({type:'workspace:preset',preset:{id:'a',name:'A',filters:{includeKeywords:'SaaS'}}}),w.send({type:'workspace:preset',preset:{id:'b',name:'B',filters:{sort:'observed'}}})]);let s=(await w.send({type:'workspace:get'})).state;assert.equal(s.presets.length,2);const a=s.presets.find(p=>p.id==='a');await w.send({type:'workspace:preset',preset:{...a,name:'A renamed'}});assert.deepEqual((await w.send({type:'workspace:get'})).state.presets.find(p=>p.id==='a').filters,a.filters);await w.send({type:'workspace:remove-preset',id:'a'});s=(await w.send({type:'workspace:get'})).state;assert.equal(s.presets.length,1);assert.equal(s.presetTrash[0].id,'a');await w.send({type:'workspace:restore-preset',id:'a'});s=(await w.send({type:'workspace:get'})).state;assert.equal(s.presets.length,2);assert.equal(s.saved.length,1);assert.equal(w.local.settings,undefined);
+});
+
+test('preset diagnostics explain follower coverage, ratio and rising-rate exclusions without treating unknown authors as small',()=>{
+ const small=F.starterPresets().find(p=>p.id==='builtin_small').filters,rising=F.starterPresets().find(p=>p.id==='builtin_rising').filters;
+ const rows=[{post:post('1',{author:{handle:'unknown',followers:null}}),viral:{average:3000}},{post:post('2',{author:{handle:'big',followers:50000}}),viral:{average:3000}},{post:post('3',{author:{handle:'small',followers:3000},metrics:{views:4000}}),viral:{average:4000}},{post:post('4',{author:{handle:'tiny',followers:100},metrics:{views:300}}),viral:{average:300}}];
+ const d=F.auditRanks(rows,small);assert.equal(d.knownFollowers,3);assert.equal(d.followers,2);assert.equal(d.ratio,1);assert.equal(d.matched,1);assert.equal(d.matched,F.filterRanks(rows.filter(r=>F.matches(r.post,small)),small).length);
+ const r=F.auditRanks(rows,rising);assert.equal(r.rate,1);assert.equal(r.matched,3);assert.equal(r.matched,F.filterRanks(rows,rising).length);
+});

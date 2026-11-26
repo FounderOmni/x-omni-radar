@@ -1,0 +1,22 @@
+{
+  "name": "x-omni-radar",
+  "version": "1.13.4",
+  "private": true,
+  "description": "X-Omni Radar — Viral Post Monitor by FounderOmni: rank, filter and save posts on X",
+  "homepage": "https://founderomni.com/extensions/x-omni-radar/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/FounderOmni/x-omni-radar.git"
+  },
+  "bugs": {
+    "url": "https://github.com/FounderOmni/x-omni-radar/issues"
+  },
+  "license": "MIT",
+  "author": "FounderOmni (https://founderomni.com)",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.cjs"
+  }
+}

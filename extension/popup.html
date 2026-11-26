@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>X-Omni Radar — Viral Post Monitor</title><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <header><img class="mark" src="assets/xomni-radar.png" alt=""><div><h1>X-Omni Radar</h1><p class="parent-brand">by <a href="https://founderomni.com/?utm_source=x_omni_radar&amp;utm_medium=x_omni_radar&amp;utm_campaign=x_omni_radar" target="_blank" rel="noopener noreferrer">FounderOmni</a></p><p data-i18n="热度趋势、回复机会与灵感收藏">热度趋势、回复机会与灵感收藏</p></div><button type="button" class="version" aria-controls="version-updates" aria-expanded="false">v1.10.0</button></header>
+  <main>
+    <button id="show-panel" class="primary" data-i18n="在当前 X 页面显示雷达">在当前 X 页面显示雷达</button>
+    <label class="language-row"><span data-i18n="语言">语言</span><span class="language-select-wrap"><select id="language" data-i18n-aria-label="语言" data-i18n-title="跟随浏览器（未支持时英文）" aria-describedby="language-help"><option value="auto" data-i18n="跟随浏览器">跟随浏览器</option><option value="zh-CN">简体中文</option><option value="en">English</option></select><span class="language-select-arrow" aria-hidden="true"></span></span></label>
+    <p class="language-help" id="language-help" data-i18n="支持十种界面语言，其他浏览器语言使用英文。">支持十种界面语言，其他浏览器语言使用英文。</p>
+    <label class="switch"><span><strong data-i18n="关注清单系统通知">关注清单系统通知</strong><small data-i18n="开启时请求通知许可；不开启也有提醒箱">开启时请求通知许可；不开启也有提醒箱</small></span><input type="checkbox" id="desktopAlerts" role="switch"></label>
+    <label class="switch"><span><strong data-i18n="开启雷达">开启雷达</strong><small data-i18n="只在 X / Twitter 页面运行">只在 X / Twitter 页面运行</small></span><input type="checkbox" id="enabled" role="switch"></label>
+    <label class="switch"><span><strong data-i18n="右侧热榜">右侧热榜</strong><small data-i18n="打开页面时展示排行榜">打开页面时展示排行榜</small></span><input type="checkbox" id="panelOpen" role="switch"></label>
+    <label class="switch"><span><strong data-i18n="帖子内标签">帖子内标签</strong><small data-i18n="显示浏览速度和收藏入口">显示浏览速度和收藏入口</small></span><input type="checkbox" id="badges" role="switch"></label>
+    <section class="velocity-section"><div class="velocity-legend" data-i18n-aria-label="velocityTiers"><div class="velocity-tier normal" data-tier="normal"><span class="velocity-mark"></span><strong data-i18n="velocityNormal">Normal</strong><small>&lt;1k/h</small></div><div class="velocity-tier trending" data-tier="trending"><span class="velocity-mark"></span><strong data-i18n="velocityTrending">Trending</strong><small>1k–&lt;10k/h</small></div><div class="velocity-tier viral" data-tier="viral"><span class="velocity-mark"></span><strong data-i18n="velocityViral">Viral</strong><small>≥10k/h</small></div></div><p class="language-help" data-i18n="velocityBasis"></p><p id="status" role="status" aria-live="polite"></p></section>
+    <p class="note" data-i18n="未收藏正文仅在页面内存；主动收藏和关注提醒保存在本机。数字观测只保留本次浏览器会话。">未收藏正文仅在页面内存；主动收藏和关注提醒保存在本机。数字观测只保留本次浏览器会话。</p>
+
+    <p><a id="spotlight-join" href="spotlight.html" target="_blank" rel="noopener noreferrer">Founder spotlight · Free →</a></p>
+    <details id="version-updates"><summary data-release-copy="updates">Version &amp; updates</summary><p data-update-channel></p><p data-update-status role="status"></p><div><button type="button" data-update-check data-release-copy="check" hidden>Check for updates</button><button type="button" data-update-apply data-release-copy="apply" hidden>Apply update</button><button type="button" data-update-manage data-release-copy="manage">Open Chrome Extensions</button><button type="button" data-update-dismiss data-release-copy="dismiss" hidden>Dismiss</button></div></details>
+    <nav><a data-welcome="radar" href="https://founderomni.com/extensions/x-omni-radar/welcome/?utm_source=x_omni_radar&amp;utm_medium=x_omni_radar&amp;utm_campaign=x_omni_radar" target="_blank" rel="noopener noreferrer">Getting Started ↗</a> · <a href="https://founderomni.com/privacy/?utm_source=x_omni_radar&amp;utm_medium=x_omni_radar&amp;utm_campaign=x_omni_radar#x-omni-radar" target="_blank" rel="noopener noreferrer" data-release-copy="publicPrivacy">FounderOmni privacy policy ↗</a></nav>
+  </main>
+  <script src="core.js"></script><script src="locale-packs.js"></script><script src="i18n.js"></script><script src="icons-ui.js"></script><script src="spotlight-copy.js"></script><script src="release-copy.js"></script><script src="popup.js"></script><script src="popup-updates.js"></script>
+<script src="onboarding.js"></script><script src="onboarding-link.js"></script>
+</body></html>

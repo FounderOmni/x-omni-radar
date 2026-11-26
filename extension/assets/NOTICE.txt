@@ -1,0 +1,12 @@
+FounderOmni reference brand mark
+Source: https://founderomni.com/assets/founderomni-beaver-corporate-v2-512.webp
+founderomni.webp is the unmodified reference mark, bundled for user-requested product branding.
+
+X-Omni Radar combination mark
+xomni-radar.png and icons/icon*.png are size derivatives of the user-requested ImageGen creation.
+Original and generation/edit prompts: project design/ (not packaged).
+The X letterform was revised to resemble the familiar X/Twitter logomark, using the X brand guide as visual context:
+https://about.x.com/content/dam/about-twitter/x/brand-toolkit/x-brand-guidelines.pdf
+This is an independent FounderOmni product, not a claim of X partnership or endorsement.
+Brand artwork and trademarks are separate from the repository MIT source-code license.
+No third-party detector code or model weights are bundled.

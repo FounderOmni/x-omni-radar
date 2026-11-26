@@ -1,0 +1,6 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),P=require('../extension/panel-window.js');
+const view={width:1200,height:900},r={x:800,y:72,width:312,height:520};
+test('floating layout rejects malformed storage and clamps all edges to visible screen',()=>{for(const v of [null,{}, {...r,x:'5'}, {...r,height:NaN},{...r,width:0}])assert.equal(P.clean(v),null);const f=P.fit({...r,x:9999,y:-10,width:1600,height:1400},view);assert.deepEqual(f,{x:8,y:8,width:1184,height:884});assert.deepEqual(P.fit(r,{width:240,height:260}),{x:8,y:8,width:224,height:244});});
+test('move keeps size while remaining reachable',()=>{assert.deepEqual(P.transform(r,'move',-2000,2000,view),{x:8,y:372,width:312,height:520});});
+test('opposite edge stays anchored for north and west resizing',()=>{const f=P.transform(r,'nw',-100,-30,view);assert.equal(f.x,700);assert.equal(f.y,42);assert.equal(f.x+f.width,r.x+r.width);assert.equal(f.y+f.height,r.y+r.height);const tiny=P.transform(r,'nw',1000,1000,view);assert.equal(tiny.width,280);assert.equal(tiny.height,320);});
+test('southeast respects viewport maximum and minimum sizes',()=>{assert.deepEqual(P.transform(r,'se',5000,5000,view),{x:800,y:72,width:392,height:820});assert.deepEqual(P.transform(r,'se',-5000,-5000,view),{x:800,y:72,width:280,height:320});});
